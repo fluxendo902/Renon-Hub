@@ -1,0 +1,124 @@
+local ESP = {
+    Enabled = false,
+    Boxes = false,
+    Names = false,
+    Tracers = false,
+    TeamCheck = true,
+    Color = Color3.fromRGB(255, 100, 100),
+    Rainbow = false,
+    Cache = {}
+}
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local RunService = game:GetService("RunService")
+
+function ESP:Create(player)
+    local drawings = {
+        Box = Drawing.new("Square"),
+        Tracer = Drawing.new("Line"),
+        Name = Drawing.new("Text")
+    }
+    
+    drawings.Box.Visible = false
+    drawings.Box.Color = Color3.new(1, 1, 1)
+    drawings.Box.Thickness = 1
+    drawings.Box.Filled = false
+    
+    drawings.Tracer.Visible = false
+    drawings.Tracer.Color = Color3.new(1, 1, 1)
+    drawings.Tracer.Thickness = 1
+    
+    drawings.Name.Visible = false
+    drawings.Name.Color = Color3.new(1, 1, 1)
+    drawings.Name.Size = 16
+    drawings.Name.Center = true
+    drawings.Name.Outline = true
+    
+    self.Cache[player] = drawings
+end
+
+function ESP:Remove(player)
+    if self.Cache[player] then
+        for _, drawing in pairs(self.Cache[player]) do
+            drawing:Remove()
+        end
+        self.Cache[player] = nil
+    end
+end
+
+function ESP:Update()
+    local rainbowColor = Color3.fromHSV(tick() % 5 / 5, 1, 1)
+    
+    for player, drawings in pairs(self.Cache) do
+        local isValid = player.Parent == Players and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and player.Character:FindFirstChild("Humanoid") and player.Character.Humanoid.Health > 0
+        
+        if isValid then
+            local rootPart = player.Character.HumanoidRootPart
+            local head = player.Character:FindFirstChild("Head") or rootPart
+            local pos, onScreen = Camera:WorldToViewportPoint(rootPart.Position)
+            
+            local isTeammate = (player.Team == LocalPlayer.Team and player.Team ~= nil)
+            -- TeamCheck ENABLED means ONLY enemies.
+            -- TeamCheck DISABLED means EVERYONE.
+            local shouldShow = self.Enabled and (not isTeammate or not self.TeamCheck)
+            
+            if onScreen and shouldShow then
+                local headPos = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.5, 0))
+                local legPos = Camera:WorldToViewportPoint(rootPart.Position - Vector3.new(0, 3, 0))
+                
+                local color = self.Rainbow and rainbowColor or self.Color
+                
+                if self.Boxes then
+                    local height = math.abs(headPos.Y - legPos.Y)
+                    local width = height / 1.5
+                    
+                    drawings.Box.Size = Vector2.new(width, height)
+                    drawings.Box.Position = Vector2.new(pos.X - width/2, headPos.Y)
+                    drawings.Box.Color = color
+                    drawings.Box.Visible = true
+                else
+                    drawings.Box.Visible = false
+                end
+                
+                if self.Tracers then
+                    drawings.Tracer.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
+                    drawings.Tracer.To = Vector2.new(pos.X, pos.Y)
+                    drawings.Tracer.Color = color
+                    drawings.Tracer.Visible = true
+                else
+                    drawings.Tracer.Visible = false
+                end
+                
+                if self.Names then
+                    drawings.Name.Position = Vector2.new(pos.X, headPos.Y - 20)
+                    drawings.Name.Text = player.Name
+                    drawings.Name.Color = color
+                    drawings.Name.Visible = true
+                else
+                    drawings.Name.Visible = false
+                end
+            else
+                drawings.Box.Visible = false
+                drawings.Tracer.Visible = false
+                drawings.Name.Visible = false
+            end
+        else
+            drawings.Box.Visible = false
+            drawings.Tracer.Visible = false
+            drawings.Name.Visible = false
+        end
+    end
+end
+
+Players.PlayerAdded:Connect(function(plr) ESP:Create(plr) end)
+Players.PlayerRemoving:Connect(function(plr) ESP:Remove(plr) end)
+
+for _, player in pairs(Players:GetPlayers()) do
+    if player ~= LocalPlayer then ESP:Create(player) end
+end
+
+RunService.RenderStepped:Connect(function() ESP:Update() end)
+
+return ESP
